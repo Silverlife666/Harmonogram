@@ -765,7 +765,7 @@ async function fetchCloudData(showAlert = false) {
 
 // ===== Synchronizacja: łączenie zmian, odświeżanie, bezpieczeństwo danych =====
 const STATE_TABLE = "production_schedule_state", SAVE_RPC = "save_production_schedule";
-let baseData = null, saving = false, saveAgain = false, forceSave = false, saveFailed = false;
+let baseData = null, saving = false, saveAgain = false, forceSave = false, saveFailed = false, pendingScheduleNotifications = [];
 const clone = o => JSON.parse(JSON.stringify(o));
 const META_KEYS = ["lastModified", "lastModifiedBy"];
 function canon(v) {
@@ -992,6 +992,7 @@ function saveTask(){
     notes: el("notes").value.trim()
   };
   data.assignments = editing ? data.assignments.map(x => x.id == editing ? a : x) : data.assignments.concat(a);
+  notifyScheduleChange({ ...a, kind: editing ? "Zmieniono przypisanie" : "Nowe przypisanie" });
   saveCloudData();
   resetForm();
   render();
@@ -1118,6 +1119,7 @@ function moveTask(id, date, shift) {
   const a = data.assignments.find(x => x.id === id);
   if(!a || (a.date === date && a.shift === shift)) return;
   const from = a.date, fromShift = a.shift; a.date = date; a.shift = shift;
+  notifyScheduleChange({ ...a, kind: "Zmieniono termin przypisania" });
   saveCloudData(); render();
   const fmt = (d, s) => new Date(d + "T00:00:00").toLocaleDateString("pl-PL") + " (zm. " + s + ")", t = el("undoToast");
   t.innerHTML = ""; const span = document.createElement("span"), btn = document.createElement("button");
@@ -1128,6 +1130,22 @@ function moveTask(id, date, shift) {
 }
 
 function exportData(){let a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}));a.download="plan_produkcji.json";a.click()}
+
+// Wersja przeglądarkowa wysyła żądanie do Supabase po udanym zapisie.
+// Telefon przypisanego operatora odbiera powiadomienie FCM.
+function queueScheduleNotification(change){ if(change && change.employee) pendingScheduleNotifications.push(change); }
+async function notifyScheduleChange(change){
+  if(!sessionUser || !supabaseClient) return;
+  try{
+    toast('Wysyłanie powiadomienia…');
+    const { data: result, error } = await supabaseClient.functions.invoke('notify-schedule-change', { body: { change } });
+    if(error) throw error;
+    if(result && typeof result.delivered === 'number') toast(result.delivered ? `Powiadomienie wysłane (${result.delivered}).` : 'Zapisano grafik, ale odbiorca nie ma aktywnego telefonu.');
+  }catch(error){
+    console.warn('Nie udało się wysłać powiadomienia o zmianie grafiku.', error);
+    toast('Grafik zapisany, ale nie wysłano powiadomienia.', 'err');
+  }
+}
 
 if(!el("week").value) {
   el("week").value = iso(monday());

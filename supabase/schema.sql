@@ -57,7 +57,11 @@ create or replace function public.production_has_permission(permission_name text
 returns boolean language sql stable security definer set search_path = public as $$
   select exists (
     select 1 from public.production_schedule_users
-    where id = auth.uid() and active and (role = 'Administrator' or permission_name = any(permissions))
+    where id = auth.uid() and active and (
+      permission_name = 'read'
+      or role = 'Administrator'
+      or permission_name = any(permissions)
+    )
   );
 $$;
 

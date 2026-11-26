@@ -1140,7 +1140,12 @@ async function notifyScheduleChange(change){
     toast('Wysyłanie powiadomienia…');
     const { data: result, error } = await supabaseClient.functions.invoke('notify-schedule-change', { body: { change } });
     if(error) throw error;
-    if(result && typeof result.delivered === 'number') toast(result.delivered ? `Powiadomienie wysłane (${result.delivered}).` : 'Zapisano grafik, ale odbiorca nie ma aktywnego telefonu.');
+    if(result && typeof result.delivered === 'number') {
+      if(result.delivered) toast(`Powiadomienie wysłane (${result.delivered}).`);
+      else if(result.reason === 'no_matching_user') toast(`Brak aktywnego konta Grafiku o nazwie „${change.employee}”.`, 'err');
+      else if(result.reason === 'no_registered_device') toast(`Konto „${change.employee}” nie ma zarejestrowanego telefonu.`, 'err');
+      else toast('Nie wysłano powiadomienia.', 'err');
+    }
   }catch(error){
     console.warn('Nie udało się wysłać powiadomienia o zmianie grafiku.', error);
     toast('Grafik zapisany, ale nie wysłano powiadomienia.', 'err');
